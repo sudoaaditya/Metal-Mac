@@ -1,0 +1,5 @@
+Log File Created Successfully!!
+
+Metal Device Name: Apple M4 Pro
+
+Log File Closed Successfully!!
