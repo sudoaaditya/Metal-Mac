@@ -136,11 +136,13 @@ int main(int argc, char *argv[])
 
 - (void) initMetal {
     // Code
+    // Print Metal Device Info
+    [self printMetalInfo];
+
     // Create System Default Metal Device
     metalDevice = MTLCreateSystemDefaultDevice();
     // Set Metal Device to MTKView
     [self setDevice:metalDevice];
-    fprintf(fptr, "Metal Device Name: %s\n", [[metalDevice name] UTF8String]);
 
     // Create Device's Command Queue
     metalCommandQueue = [metalDevice newCommandQueue];
@@ -153,6 +155,42 @@ int main(int argc, char *argv[])
 
     // resize warmup call
     [self mtkView:self drawableSizeWillChange:[self drawableSize]];
+}
+
+- (void) printMetalInfo {
+    // Code
+    int nDevices = -1;
+
+    fprintf(fptr, "Metal Device Info\n");
+
+    //iterate through all available Metal devices to get their info
+    // get number of all metal capable devices
+    NSArray<id<MTLDevice>> *devices = MTLCopyAllDevices();
+    nDevices = (int)[devices count];
+
+    fprintf(fptr, "Metal Device Count: %d\n", nDevices);
+
+    for(int i = 0; i < nDevices; i++) {
+        id<MTLDevice> device = devices[i];
+        fprintf(fptr, "Device %d: %s\n", i, [[device name] UTF8String]);
+
+        if(device.isLowPower == YES) {
+            fprintf(fptr, "Device %d is Low Power Device\n", i);
+        } else {
+            fprintf(fptr, "Device %d is not Low Power Device\n", i);
+        }
+
+        if(device.isHeadless == YES) {
+            fprintf(fptr, "Device %d is Headless Device\n", i);
+        } else {
+            fprintf(fptr, "Device %d is not Headless Device\n", i);
+        }
+
+        // highest feature set supported by this device
+        if([device supportsFamily:MTLGPUFamilyApple7] == YES) {
+            fprintf(fptr, "Device %d supports MTLGPUFamilyApple7 [MTLGPUFamilyMac2] \n", i);
+        }
+    }
 }
 
 // overridden implementation of resizing of MTKView

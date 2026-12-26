@@ -1,5 +1,5 @@
 
-rm -rf ymetal.app
+rm -rf mymetal.app
 
 mkdir -p mymetal.app/Contents/MacOS
 
