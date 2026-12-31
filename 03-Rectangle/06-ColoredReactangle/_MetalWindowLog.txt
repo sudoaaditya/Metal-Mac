@@ -1,0 +1,10 @@
+Log File Created Successfully!!
+
+Metal Device Info
+Metal Device Count: 1
+Device 0: Apple M4 Pro
+Device 0 is not Low Power Device
+Device 0 is not Headless Device
+Device 0 supports MTLGPUFamilyApple7 [MTLGPUFamilyMac2] 
+
+Log File Closed Successfully!!

@@ -4,7 +4,7 @@
 #import <Cocoa/Cocoa.h>
 #import <MetalKit/MetalKit.h>
 
-#import "../mathlib/MathLibrary.h"
+#import "../../mathlib/MathLibrary.h"
 
 // Macros
 #define WIN_WIDTH 800

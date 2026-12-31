@@ -4,7 +4,7 @@
 #import <Cocoa/Cocoa.h>
 #import <MetalKit/MetalKit.h>
 
-#import "../mathlib/MathLibrary.h"
+#import "../../mathlib/MathLibrary.h"
 
 // Macros
 #define WIN_WIDTH 800
@@ -75,7 +75,7 @@ int main(int argc, char *argv[])
     
     window = [[NSWindow alloc]initWithContentRect:winRect styleMask: NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable backing: NSBackingStoreBuffered defer:NO];
 
-    [window setTitle:@"macOS:: Metal - Orthographic Triangle"];
+    [window setTitle:@"macOS:: Metal - Colored Rectangle"];
     [window center];
     [window setBackgroundColor: [NSColor blackColor]];
 
@@ -128,9 +128,10 @@ int main(int argc, char *argv[])
 
         id<MTLLibrary> metalLibrary;
         id<MTLRenderPipelineState> metalRenderPipelineState;
-        matrix_float4x4 orthographicProjectionMatrix;
+        matrix_float4x4 perspectiveProjectionMatrix;
 
         id<MTLBuffer> metalBufferPosition;
+        id<MTLBuffer> metalBufferColor;
         id<MTLBuffer> mvpUniform;
 }
 
@@ -174,15 +175,21 @@ int main(int argc, char *argv[])
         "struct Uniform {\n"
         "    float4x4 modelViewProjectionMatrix;\n"
         "};\n"
-        "vertex float4 vertex_main(const device packed_float3 *vertices [[ buffer(0) ]],\n"
-        "                           constant Uniform *uniforms [[ buffer(1) ]],\n"
+        "struct VertexOut {\n"
+        "    float4 position [[ position ]];\n"
+        "    float4 color;\n"
+        "};\n"
+        "vertex VertexOut vertex_main(const device packed_float3 *vertices [[ buffer(0) ]],\n"
+        "                           const device packed_float3 *colors [[ buffer(1) ]],\n"
+        "                           constant Uniform *uniforms [[ buffer(2) ]],\n"
         "                           uint vertexId [[ vertex_id ]]) {\n"
-        "    float4 position = uniforms->modelViewProjectionMatrix * float4(float3(vertices[vertexId]), 1.0);\n"
-        "    return position;\n"
+        "    VertexOut out;\n"
+        "    out.position = uniforms->modelViewProjectionMatrix * float4(float3(vertices[vertexId]), 1.0);\n"
+        "    out.color = float4(colors[vertexId], 1.0);\n"
+        "    return out;\n"
         "}\n"
-        "fragment float4 fragment_main() {\n"
-        "    float4 color = float4(1.0, 1.0, 1.0, 1.0);\n"
-        "    return color;\n"
+        "fragment float4 fragment_main(VertexOut in [[ stage_in ]]) {\n"
+        "    return in.color;\n"
         "}\n";
 
     // create shader library from source code
@@ -227,17 +234,40 @@ int main(int argc, char *argv[])
         return;
     }
 
-    // declare triangle positions
-    const float trianglePositions[] = {
-        0.0f,  50.0f, 0.0f, // top vertex
-       -50.0f, -50.0f, 0.0f, // bottom left vertex
-        50.0f, -50.0f, 0.0f  // bottom right vertex
+    // declare rectangle positions
+    const float rectanglePositions[] = {
+        // Triangle 1
+        1.0f, 1.0f, 0.0f, // top right
+        -1.0f, 1.0f, 0.0f, // left top
+        1.0f, -1.0f, 0.0f, // bottom right
+
+        // Triangle 2
+        1.0f, -1.0f, 0.0f, // bottom right
+        -1.0f, 1.0f, 0.0f, // top left
+        -1.0, -1.0, 0.0f, //bottom left
     };
 
-    // create vertex buffer for triangle positions
-    metalBufferPosition = [metalDevice newBufferWithBytes:trianglePositions length:sizeof(trianglePositions) options:MTLResourceCPUCacheModeDefaultCache];
+    const float rectangleColors[] = {
+        0.0f, 0.0f, 1.0f, // blue
+        0.0f, 0.0f, 1.0f, // blue
+        0.0f, 0.0f, 1.0f, // blue
+
+        0.0f, 0.0f, 1.0f, // blue
+        0.0f, 0.0f, 1.0f, // blue
+        0.0f, 0.0f, 1.0f, // blue
+    };
+
+    // create vertex buffer for rectangle positions
+    metalBufferPosition = [metalDevice newBufferWithBytes:rectanglePositions length:sizeof(rectanglePositions) options:MTLResourceCPUCacheModeDefaultCache];
     if(metalBufferPosition == nil) {
         fprintf(fptr, "Error in creating Metal Buffer for Triangle Positions\n");
+        return;
+    }
+
+    // create vertex buffer for rectangle colors
+    metalBufferColor = [metalDevice newBufferWithBytes:rectangleColors length:sizeof(rectangleColors) options:MTLResourceCPUCacheModeDefaultCache];
+    if(metalBufferColor == nil) {
+        fprintf(fptr, "Error in creating Metal Buffer for Rectangle Colors\n");
         return;
     }
 
@@ -247,10 +277,10 @@ int main(int argc, char *argv[])
         return;
     }
 
-    // Set Clear Color
-    metalClearColor = MTLClearColorMake(0.0, 0.0, 1.0, 1.0);
+    // Set Clear Color // black color
+    metalClearColor = MTLClearColorMake(0.0, 0.0, 0.0, 1.0);
 
-    orthographicProjectionMatrix = identity();
+    perspectiveProjectionMatrix = identity();
 
     // resize warmup call
     [self mtkView:self drawableSizeWillChange:[self drawableSize]];
@@ -312,20 +342,19 @@ int main(int argc, char *argv[])
     metalViewport.znear = 0.0;
     metalViewport.zfar = 1.0;
 
-    // Update Orthographic Projection Matrix
-    if(width < height) {
-        orthographicProjectionMatrix =  orthographic_projection(-100.0, 100.0, 100.0 * (height / width), -100.0 * (height / width));
-    } else {
-        orthographicProjectionMatrix = orthographic_projection(-100.0 * (width / height), 100.0 * (width / height), 100.0, -100.0);
-    }
+    // Update Perspective Projection Matrix
+    perspectiveProjectionMatrix =  perspective_projection(45.0f, (float)metalViewport.width/(float)metalViewport.height, 0.1f, 100.0f);
 }
 
 // overridden implementation of MTKView's draw method
 - (void) drawInMTKView:(nonnull MTKView *)view {
-    // Code
+    // Code 
 
     matrix_float4x4 modelViewMatrix = identity();
     matrix_float4x4 modelViewProjectionMatrix = identity();
+    
+    // translation vector
+    vector_float3 translation_vector = {0.0f, 0.0f, -3.0f};
 
     // Get Current Drawable
     id<CAMetalDrawable> drawable = [self currentDrawable];
@@ -353,21 +382,28 @@ int main(int argc, char *argv[])
     // Set Metal Render Pipeline State
     [metalRenderCommandEncoder setRenderPipelineState:metalRenderPipelineState];
 
+    // set the rectangle winding order
+    [metalRenderCommandEncoder setFrontFacingWinding:MTLWindingCounterClockwise];
+
     // transformations
-    modelViewProjectionMatrix = matrix_multiply(orthographicProjectionMatrix, modelViewMatrix);
+    // translation
+    modelViewMatrix = translation(translation_vector);
+    modelViewProjectionMatrix = matrix_multiply(perspectiveProjectionMatrix, modelViewMatrix);
 
     // send model-view-projection matrix to vertex shader
     mvpUniforms *uniforms = (mvpUniforms *)[mvpUniform contents];
     uniforms->modelViewProjectionMatrix = modelViewProjectionMatrix;
 
-    // set position vertex buffer
+    // set position vertex buffer & color vertex buffer
     [metalRenderCommandEncoder setVertexBuffer:metalBufferPosition offset:0 atIndex:0];
+    [metalRenderCommandEncoder setVertexBuffer:metalBufferColor offset:0 atIndex:1];
 
     // set mvp uniform buffer
-    [metalRenderCommandEncoder setVertexBuffer:mvpUniform offset:0 atIndex:1];
+    [metalRenderCommandEncoder setVertexBuffer:mvpUniform offset:0 atIndex:2];
 
     // Here there should be our drawing
     [metalRenderCommandEncoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3 instanceCount:1];
+    [metalRenderCommandEncoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:3 vertexCount:3 instanceCount:1];
 
     // End Encoding
     [metalRenderCommandEncoder endEncoding];
@@ -411,6 +447,11 @@ int main(int argc, char *argv[])
     if(mvpUniform) {
         [mvpUniform release];
         mvpUniform = nil;
+    }
+
+    if(metalBufferColor) {
+        [metalBufferColor release];
+        metalBufferColor = nil;
     }
 
     if(metalBufferPosition) {
